@@ -120,6 +120,7 @@ export async function handleMail(
   const own = (process.env.GMAIL_ADDRESS ?? '').toLowerCase();
   const incoming = await mailer.fetchNew(async (ids) =>
     new Set((await db.q(`select message_id from al.emails where message_id in (select jsonb_array_elements_text($1::text::jsonb))`, [JSON.stringify(ids)])).map((r) => r.message_id)));
+  let strangers = 0;
   for (const m of incoming) {
     const save = async (outcome: string): Promise<number | null> =>
       (await db.q(`insert into al.emails (at, direction, message_id, from_addr, subject, body, outcome) values ($1::timestamptz,'in',$2,$3,$4,$5,$6) on conflict (message_id) do nothing returning id`,
@@ -128,7 +129,7 @@ export async function handleMail(
     if (m.from !== boss()) {
       const mine = m.from === own;
       await db.q(`insert into al.emails (direction, message_id, subject, outcome) values ('in',$1,'(not opened)',$2) on conflict (message_id) do nothing`, [m.messageId, mine ? 'Own message' : OTHER_SENDER]);
-      if (!mine) log.push('Email from another sender, not followed');
+      if (!mine) strangers++;
       continue;
     }
     if (m.automatic) { await save('Automatic message, no action'); continue; }
@@ -172,4 +173,5 @@ export async function handleMail(
       } catch (e: any) { log.push(`Reply could not be sent: ${e.message}`); }
     }
   }
+  if (strangers) log.push(`${strangers} email${strangers === 1 ? '' : 's'} from other senders, not opened or followed`);
 }
