@@ -6,14 +6,24 @@ export interface Db {
 }
 
 let cached: Db | null = null;
+const MAX = 4;
 
 export function getDb(): Db {
   if (cached) return cached;
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set');
   // prepare:false is required by Supabase's transaction pooler.
-  const sql = postgres(url, { prepare: false, max: 4, idle_timeout: 20, connect_timeout: 10, ssl: /@(localhost|127\.0\.0\.1)[:\/]/.test(url) ? false : 'require' });
-  cached = { q: async (text, params = []) => [...(await sql.unsafe(text, params as any[]))] as any };
+  const sql = postgres(url, { prepare: false, max: MAX, idle_timeout: 20, connect_timeout: 10, ssl: /@(localhost|127\.0\.0\.1)[:\/]/.test(url) ? false : 'require' });
+  // Supabase's pooler stalls when queries are queued up on one connection, so never send more than one per connection.
+  let free = MAX;
+  const waiting: (() => void)[] = [];
+  cached = {
+    q: async (text, params = []) => {
+      if (free > 0) free--; else await new Promise<void>((go) => waiting.push(go));
+      try { return [...(await sql.unsafe(text, params as any[]))] as any; }
+      finally { const next = waiting.shift(); if (next) next(); else free++; }
+    },
+  };
   return cached;
 }
 
