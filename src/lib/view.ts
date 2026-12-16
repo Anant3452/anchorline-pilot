@@ -32,7 +32,7 @@ export async function fullPicture(db: Db = getDb()) {
   const [costs, purposes, sources, emails, changes, passed, runs, scans, on, rules, others] = await Promise.all([
     db.q(`select day, sum(usd)::float8 as usd, count(*)::int as calls from al.costs group by day order by day`),
     db.q(`select purpose, sum(usd)::float8 as usd, count(*)::int as calls from al.costs group by purpose order by 2 desc`),
-    db.q(`select s.*, (select count(*)::int from al.articles a where a.source_key=s.key) as articles from al.sources s order by trust desc`),
+    db.q(`select s.*, (select count(*)::int from al.articles a where a.source_key=s.key) as articles from al.sources s order by wins + losses desc, articles desc limit 12`),
     db.q(`select at, direction, subject, outcome from al.emails where outcome <> 'Own message' and outcome not like 'From another sender%' order by at desc limit 40`),
     db.q(`select at, summary, effective_date, applied_at from al.rule_changes order by id desc`),
     db.q(`select d.at, d.symbol, d.outcome, d.reason, a.headline, a.url from al.decisions d join al.articles a on a.id=d.article_id

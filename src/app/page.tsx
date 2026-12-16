@@ -43,7 +43,7 @@ export default async function Karthik() {
           <div className="scroll"><table><thead><tr><th>Source</th><th className="n">Trust</th><th className="n">At start</th><th className="n">Right / wrong</th><th className="n">Articles</th></tr></thead><tbody>
             {f.sources.map((x) => <tr key={x.key}><td>{x.name}</td><td className="n">{(x.trust * 100).toFixed(0)}%</td><td className="n">{(x.start_trust * 100).toFixed(0)}%</td><td className="n">{x.wins} / {x.losses}</td><td className="n">{x.articles}</td></tr>)}
           </tbody></table></div>
-          <p className="small soft">A source gains trust when a trade based on it makes money and loses trust when it does not. Less trust means a higher bar for buying.</p>
+          <p className="small soft">The twelve most used sources. A source gains trust when a trade based on it makes money and loses trust when it does not. Less trust means a higher bar for buying.</p>
         </section>
         <section className="card"><h2>Conditions in force</h2>
           <table><tbody>{Object.entries(RULE_LABELS).map(([k, label]) => <tr key={k}><td>{label}</td><td className="n" style={{ whiteSpace: 'normal' }}>{show((f.rules as any)[k])}</td></tr>)}</tbody></table>

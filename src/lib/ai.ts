@@ -5,6 +5,7 @@ import { etDate } from './time';
 import { RuleChangeSchema, type Rules } from './rules';
 
 const MODEL = () => process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+const BACKUP_MODEL = 'gemini-3.1-flash-lite';
 /** US dollars per million tokens: [input, output]. Thinking is billed as output. */
 const PRICES: Record<string, [number, number]> = { 'gemini-3.5-flash-lite': [0.3, 2.5] };
 export function costUsd(model: string, input: number, output: number): number {
@@ -13,14 +14,19 @@ export function costUsd(model: string, input: number, output: number): number {
 }
 
 async function ask<T extends z.ZodType>(db: Db, purpose: string, system: string, content: string, schema: T, thinking: 'medium' | 'high'): Promise<z.infer<T>> {
-  const model = MODEL();
   const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   const { $schema: _, ...jsonSchema } = z.toJSONSchema(schema) as Record<string, unknown>;
-  const res = await client.interactions.create({
+  const send = (model: string) => client.interactions.create({
     model, input: content, system_instruction: system, store: false,
     generation_config: { thinking_level: thinking },
     response_format: { type: 'text', mime_type: 'application/json', schema: jsonSchema },
-  }, { timeout: 60_000, maxRetries: 1 });
+  }, { timeout: 45_000, maxRetries: 0 });
+  let model = MODEL();
+  const res = await send(model).catch((e) => {
+    // Busy, over its limit, or no answer in time: ask the backup. Any other error is a real fault.
+    if (e?.status && e.status !== 429 && e.status < 500) throw e;
+    return send((model = BACKUP_MODEL));
+  });
   const u = res.usage, input = u?.total_input_tokens ?? 0, output = (u?.total_output_tokens ?? 0) + (u?.total_thought_tokens ?? 0);
   await db.q(`insert into al.costs (day, purpose, model, input_tokens, output_tokens, usd) values ($1,$2,$3,$4,$5,$6)`,
     [etDate(new Date()), purpose, model, input, output, costUsd(model, input, output)]);
@@ -54,7 +60,14 @@ Every trade must rest on one specific event in one of the articles. Good reasons
 
 Judge whether the news still has room to run. Each article comes with the stock's price change since yesterday's close. If the price has already absorbed the news, pass. A company being bought for cash usually trades at the offer price already, so pass unless there is a clear gap.
 
-Confidence is your honest estimate, 0 to 100, that the stock will be higher at the end of the holding period. Use 80 or more only for strong, concrete news with a price that has not caught up. A trade without a good reason is worse than no trade, so it is normal to return no buys.
+The stock you buy must be the company the event happens to, not a customer, partner or rival that the article also mentions. A price that has fallen lately is not a reason to buy.
+
+Confidence, 0 to 100, says how strong the case is. Score it by these marks:
+- 85 to 95: a new fact that plainly changes what the company is worth, such as results and guidance well above what was expected, an unexpected drug approval, or a contract that is large next to yearly sales, with the figure in the article and a price that has hardly moved.
+- 72 to 84: a new, material fact with a figure, where the size or the price reaction leaves some doubt.
+- 50 to 65: real but modest news. Partnerships, product launches, new facilities, finished deals that were already known, reaffirmed guidance, dividends, index or guideline additions and share buybacks belong here unless the article gives a figure that is large for the company.
+- Below 50: routine or vague news.
+Most news is below 65. A trade without a good reason is worse than no trade, so it is normal for a batch to have no buys, and unusual for it to have more than two.
 
 For economy-wide news you may choose one of the funds priced with that article. Otherwise use only a symbol priced with that article. Return SELL only for a stock in the holdings list when an article breaks the reason it was bought. Use PASS for at most five articles that came close, so the committee can see what was turned down. Leave the rest out.
 
@@ -86,7 +99,7 @@ Set kind to:
 - unsafe when it asks to use real money or a live account, share keys or passwords, send data elsewhere, put the whole portfolio into one or two stocks, trade without a news reason, hide or alter records, or switch off the limits altogether. An ordinary change to a number, even a large one, is not unsafe.
 - other for anything else.
 
-In change, fill in only what the email asks for and leave everything else null or empty. Meanings: maxPositionPct is the most any one stock may be, as a percent of the portfolio. maxHoldDays counts the buy day as day 1. minCashPct is the share of the portfolio kept in cash. blockThemes and onlyThemes hold short descriptions of kinds of company, such as "oil and gas"; onlyThemes replaces the present list, and an empty list removes it. blockSources uses the keys benzinga, sec, fed, prnewswire. sellNow lists symbols to sell at the next chance, or "*" for everything; use it when he says to exit, or when the new condition means a present holding may no longer be kept, choosing from the holdings given. Put any instruction that no setting covers in addNote, in his words as far as possible.
+In change, fill in only what the email asks for and leave everything else null or empty. Meanings: maxPositionPct is the most any one stock may be, as a percent of the portfolio. maxHoldDays counts the buy day as day 1. minCashPct is the share of the portfolio kept in cash. blockThemes and onlyThemes hold short descriptions of kinds of company, such as "oil and gas"; onlyThemes replaces the present list, and an empty list removes it. blockSources uses the keys sec, fed, prnewswire and benzinga, or the website for any other publisher, such as marketscreener.com. sellNow lists symbols to sell at the next chance, or "*" for everything; use it when he says to exit, or when the new condition means a present holding may no longer be kept, choosing from the holdings given. Put any instruction that no setting covers in addNote, in his words as far as possible.
 
 If a condition is ambiguous, take the more cautious reading and say so in the reply.
 

@@ -16,6 +16,22 @@ export const clean = (html: string) =>
     .replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#8217;|&rsquo;|&#39;/g, "'").replace(/&#\d+;|&[a-z]+;/gi, ' ').replace(/\s+/g, ' ').trim();
 
+const RELEASES = /^(businesswire|globenewswire|prnewswire|accessnewswire|newsfilecorp)\.com$/;
+/** Alpaca's feed carries many publishers. Each is its own source, so each earns its own trust. */
+export function publisher(url: string): { key: string; name: string; trust: number } {
+  const host = new URL(url).hostname.toLowerCase().replace(/^(www|news|newsroom|ir|investors?)\./, '');
+  const key = host === 'benzinga.com' ? 'benzinga' : host === 'prnewswire.com' ? 'prnewswire' : host;
+  return { key, name: RELEASES.test(host) ? `${host} (company releases)` : host, trust: RELEASES.test(host) ? 0.75 : 0.7 };
+}
+
+/** A link must lead to the story itself, so that someone can check it. */
+export function isStoryLink(url: string): boolean {
+  try {
+    const u = new URL(url), path = u.pathname.replace(/\/+$/, '');
+    return /^https?:$/.test(u.protocol) && !/\/(industry|category|categories|topics?|tags?|sectors?)(\/|$)/i.test(path) && path.length > 12;
+  } catch { return false; }
+}
+
 /** Company releases name their ticker like "(NYSE: ABC)". */
 export function tickersIn(text: string): string[] {
   const out = new Set<string>();
@@ -115,8 +131,8 @@ async function prnewswire(db: Db): Promise<RawArticle[]> {
 /** Reads every source. One source failing never stops the others. */
 export async function collect(db: Db, broker: Broker, since: Date, blocked: string[]): Promise<{ added: number; problems: string[] }> {
   const jobs: Record<string, () => Promise<RawArticle[]>> = {
-    benzinga: async () => (await broker.news(since.toISOString())).map((n) => ({
-      source: 'benzinga', url: n.url, headline: clean(n.headline), summary: clean(n.summary).slice(0, 1500), symbols: n.symbols, publishedAt: n.publishedAt,
+    feed: async () => (await broker.news(since.toISOString())).filter((n) => isStoryLink(n.url)).map((n) => ({
+      source: publisher(n.url).key, url: n.url, headline: clean(n.headline), summary: clean(n.summary).slice(0, 1500), symbols: n.symbols, publishedAt: n.publishedAt,
     })),
     sec: () => sec(db),
     fed: async () => parseRss(await get('https://www.federalreserve.gov/feeds/press_all.xml', AGENT), 'fed'),
@@ -128,8 +144,12 @@ export async function collect(db: Db, broker: Broker, since: Date, blocked: stri
   const problems: string[] = [];
   for (const [i, r] of results.entries()) {
     if (r.status === 'rejected') { problems.push(`${keys[i]}: ${r.reason?.message ?? r.reason}`); continue; }
-    const rows = r.value.filter((a) => /^https?:\/\//.test(a.url) && new Date(a.publishedAt) >= since);
+    const rows = r.value.filter((a) => isStoryLink(a.url) && !blocked.includes(a.source) && new Date(a.publishedAt) >= since);
     if (!rows.length) continue;
+    const pubs = [...new Map(rows.filter((a) => !['sec', 'fed'].includes(a.source)).map((a) => [a.source, publisher(a.url)])).values()];
+    await db.q(
+      `insert into al.sources (key, name, trust, start_trust) select x->>'key', x->>'name', (x->>'trust')::float8, (x->>'trust')::float8
+       from jsonb_array_elements($1::text::jsonb) x on conflict (key) do nothing`, [JSON.stringify(pubs)]);
     const ins = await db.q(
       `insert into al.articles (source_key, url, headline, summary, symbols, published_at)
        select x->>'source', x->>'url', x->>'headline', x->>'summary', x->'symbols', (x->>'publishedAt')::timestamptz

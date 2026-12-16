@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_RULES, applyRuleChange, dueDate, exitReason, sizeBuy, updateTrust } from '@/lib/rules';
 import { etToUtc } from '@/lib/time';
 import { handleMail, newText, senderVerified } from '@/lib/mail';
-import { mainDocument, parseRss, parseSecFeed, tickersIn } from '@/lib/news';
+import { isStoryLink, publisher, mainDocument, parseRss, parseSecFeed, tickersIn } from '@/lib/news';
 import { getSetting, setSetting, type Db } from '@/lib/db';
 import { tick } from '@/lib/tick';
 import { loadRules } from '@/lib/engine';
@@ -51,6 +51,11 @@ describe('limits', () => {
 });
 
 describe('news parsing', () => {
+  it('keeps links that lead to a story, and separates publishers', () => {
+    expect(isStoryLink('https://www.businesswire.com/newsroom/industry/retail')).toBe(false); expect(isStoryLink('https://www.benzinga.com/')).toBe(false);
+    expect(isStoryLink('https://www.globenewswire.com/news-release/2026/12/16/3422599/0/en/bel-fuse.html')).toBe(true);
+    expect(publisher('https://www.benzinga.com/news/1').key).toBe('benzinga'); expect(publisher('https://www.marketscreener.com/x').key).toBe('marketscreener.com');
+  });
   it('finds tickers', () => expect(tickersIn('Acme (NYSE: ACM) and Beta (Nasdaq: BETA)')).toEqual(['ACM', 'BETA']));
   it('reads RSS', () => expect(parseRss('<rss><channel><item><title>A &amp; B</title><link>https://x.y/1</link><description><![CDATA[<p>Hi</p>]]></description><pubDate>Wed, 16 Dec 2026 15:40:00 +0000</pubDate></item></channel></rss>', 'fed')[0]).toMatchObject({ headline: 'A & B', summary: 'Hi', url: 'https://x.y/1' }));
   it('reads the SEC feed and filing page', () => {

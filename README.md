@@ -11,7 +11,7 @@ Supabase calls `/api/tick` every five minutes. Each run goes through these steps
 3. **Learning.** When a trade closes, its source gains trust for a profit and loses trust for a loss. The AI also sees the last 15 results.
 4. **Report.** Sends one email in the hour before each US market open, quiet days included, and a closing report when the pilot ends.
 5. **Selling.** Loss limit, profit target, end of the holding period, last day, bad news, or an instruction from Karthik.
-6. **News.** Collects articles. While the market is open, Gemini 3.5 Flash-Lite judges them and the code decides whether a purchase is allowed.
+6. **News.** Collects articles. While the market is open, Gemini 3.5 Flash-Lite (3.1 when it is overloaded) judges them and the code decides whether a purchase is allowed.
 
 The AI proposes and the code decides. `src/lib/rules.ts` and `tryBuy` in `src/lib/engine.ts` enforce every limit.
 
@@ -23,7 +23,7 @@ The AI proposes and the code decides. `src/lib/rules.ts` and `tryBuy` in `src/li
 | Sell if down / up | 3% / 6% |
 | Score needed to buy | 50 (AI confidence × trust in the source) |
 
-Sources: Benzinga through Alpaca, SEC 8-K filings, Federal Reserve releases and PR Newswire.
+Sources: Alpaca's news feed, with each publisher trusted separately, SEC 8-K filings, Federal Reserve releases and PR Newswire.
 
 ## Dashboard
 

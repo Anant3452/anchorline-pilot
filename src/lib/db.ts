@@ -76,14 +76,14 @@ export const SCHEMA: string[] = [
 export const SOURCES = [
   { key: 'sec', name: 'SEC 8-K filings', trust: 0.85 },
   { key: 'fed', name: 'Federal Reserve', trust: 0.85 },
-  { key: 'benzinga', name: 'Benzinga (via Alpaca)', trust: 0.75 },
+  { key: 'benzinga', name: 'Benzinga', trust: 0.75 },
   { key: 'prnewswire', name: 'PR Newswire company releases', trust: 0.7 },
 ];
 
 export async function migrate(db: Db) {
   for (const s of SCHEMA) await db.q(s);
   for (const s of SOURCES)
-    await db.q(`insert into al.sources (key, name, trust, start_trust) values ($1,$2,$3,$3) on conflict (key) do nothing`, [s.key, s.name, s.trust]);
+    await db.q(`insert into al.sources (key, name, trust, start_trust) values ($1,$2,$3,$3) on conflict (key) do update set name=excluded.name`, [s.key, s.name, s.trust]);
 }
 
 export async function getSetting<T>(db: Db, key: string, fallback: T): Promise<T> {
