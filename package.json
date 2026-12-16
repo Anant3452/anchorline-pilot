@@ -1,0 +1,41 @@
+{
+  "name": "anchorline-pilot",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "tsx scripts/check.ts",
+    "migrate": "tsx scripts/migrate.ts",
+    "env:push": "tsx scripts/push-env.ts",
+    "schedule": "tsx scripts/schedule.ts",
+    "trading:on": "tsx scripts/trading.ts on",
+    "trading:off": "tsx scripts/trading.ts off"
+  },
+  "dependencies": {
+    "@google/genai": "^3.10.0",
+    "fast-xml-parser": "^5.12.1",
+    "imapflow": "^2.15.0",
+    "mailparser": "^3.15.5",
+    "next": "^16.5.2",
+    "nodemailer": "^10.6.7",
+    "postgres": "^4.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/mailparser": "^3.9.0",
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.3.4",
+    "dotenv": "^18.0.10",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}
